@@ -11,12 +11,7 @@
   const chunk = words.map((w) => `<span class="brand">${w}</span>`).join('');
   $('#mqTrack').innerHTML = chunk + chunk;
 
-  // entrance animation (optional)
-  if (typeof gsap !== 'undefined') {
-    gsap.from('.hero h1', { y: 34, opacity: 0, duration: .8, ease: 'power3.out' });
-    gsap.from('.tool', { y: 40, opacity: 0, duration: .8, delay: .15, ease: 'power3.out' });
-    gsap.from('.hero .sub', { y: 20, opacity: 0, duration: .7, delay: .1, ease: 'power3.out' });
-  }
+  // hero entrance is CSS-driven (staggered .h-line / heroRise animations)
 
   // tabs
   const tabLink = $('#tabLink'), tabUpload = $('#tabUpload');
@@ -294,6 +289,132 @@
     }
   };
   checkUpdate();
+
+  // ---------- motion: scroll reveals, card tilt, hero particles ----------
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // (scroll-triggered reveals are handled by the inline script in index.html)
+
+  // feature-card 3D tilt + cursor glow (fine pointers only, never touch)
+  if (!reducedMotion && window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    document.querySelectorAll('.bcard').forEach((card) => {
+      card.addEventListener('mousemove', (e) => {
+        const r = card.getBoundingClientRect();
+        const px = (e.clientX - r.left) / r.width;
+        const py = (e.clientY - r.top) / r.height;
+        card.style.setProperty('--mx', (px * 100).toFixed(1) + '%');
+        card.style.setProperty('--my', (py * 100).toFixed(1) + '%');
+        card.style.transform = 'perspective(850px) rotateX(' + ((0.5 - py) * 7).toFixed(2) + 'deg) rotateY(' + ((px - 0.5) * 7).toFixed(2) + 'deg) translateY(-4px)';
+      });
+      card.addEventListener('mouseleave', () => { card.style.transform = ''; });
+    });
+  }
+
+  // Hero particle cloud: a slowly rotating pseudo-3D point sphere rendered
+  // on a 2D canvas (lightweight — no WebGL). Pure decoration: it sits
+  // behind the hero content with pointer-events:none, reacts gently to
+  // the mouse, adapts its particle count to screen size, and pauses when
+  // the hero is off-screen or the tab is hidden.
+  (function heroParticles() {
+    const canvas = document.getElementById('heroCanvas');
+    if (!canvas || reducedMotion) return;
+    const hero = canvas.parentElement;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const DPR = Math.min(window.devicePixelRatio || 1, 1.5);
+    let W = 0, H = 0, parts = [], raf = 0, running = false, inView = true;
+    let mx = 0, my = 0, tx = 0, ty = 0, angle = 0;
+
+    function targetCount() {
+      if (window.innerWidth < 640) return 130;
+      if (window.innerWidth < 1100) return 230;
+      return 340;
+    }
+    function build() {
+      parts = [];
+      const n = targetCount();
+      for (let i = 0; i < n; i++) {
+        const y = 1 - (i / Math.max(1, n - 1)) * 2;
+        const r = Math.sqrt(Math.max(0, 1 - y * y));
+        const th = i * 2.399963; // golden angle -> even sphere distribution
+        parts.push({
+          x: Math.cos(th) * r, y: y * 0.92, z: Math.sin(th) * r,
+          s: 0.6 + Math.random() * 0.9,
+          p: Math.random() * 6.2832,
+          drift: 0.85 + Math.random() * 0.3
+        });
+      }
+    }
+    function resize() {
+      const rect = hero.getBoundingClientRect();
+      W = rect.width; H = rect.height;
+      canvas.width = Math.round(W * DPR);
+      canvas.height = Math.round(H * DPR);
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    }
+    function frame(now) {
+      if (!running) return;
+      angle += 0.0016;
+      tx += (mx - tx) * 0.035;
+      ty += (my - ty) * 0.035;
+      ctx.clearRect(0, 0, W, H);
+      const cx = W / 2 + tx * 26;
+      const cy = Math.min(H * 0.30, 300) + ty * 16;
+      const R = Math.min(W * 0.30, 330);
+      const cosA = Math.cos(angle), sinA = Math.sin(angle);
+      const tiltX = 0.42 + ty * 0.15;
+      const cosT = Math.cos(tiltX), sinT = Math.sin(tiltX);
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < parts.length; i++) {
+        const p = parts[i];
+        const wob = 1 + 0.045 * Math.sin(now * 0.00055 * p.drift + p.p);
+        const x1 = p.x * cosA - p.z * sinA;   // rotate around Y
+        const z1 = p.x * sinA + p.z * cosA;
+        const y2 = p.y * cosT - z1 * sinT;   // tilt around X
+        const z2 = p.y * sinT + z1 * cosT;
+        const persp = 1 / (1.65 - z2 * 0.55);
+        const sx = cx + x1 * R * wob * persp;
+        const sy = cy + y2 * R * wob * persp;
+        const depth = (z2 + 1) / 2;          // 0 = back, 1 = front
+        const rad = p.s * (0.6 + depth * 1.6);
+        const alpha = 0.10 + depth * 0.55;
+        ctx.beginPath();
+        ctx.fillStyle = 'rgba(255,' + Math.round(104 + depth * 46) + ',26,' + alpha.toFixed(3) + ')';
+        ctx.arc(sx, sy, rad, 0, 6.2832);
+        ctx.fill();
+      }
+      ctx.globalCompositeOperation = 'source-over';
+      raf = requestAnimationFrame(frame);
+    }
+    function start() { if (!running) { running = true; raf = requestAnimationFrame(frame); } }
+    function stop() { running = false; if (raf) cancelAnimationFrame(raf); }
+
+    hero.addEventListener('mousemove', (e) => {
+      const r = hero.getBoundingClientRect();
+      mx = ((e.clientX - r.left) / r.width - 0.5) * 2;
+      my = ((e.clientY - r.top) / r.height - 0.5) * 2;
+    });
+    hero.addEventListener('mouseleave', () => { mx = 0; my = 0; });
+
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver((entries) => {
+        inView = entries[0].isIntersecting;
+        if (inView && !document.hidden) start(); else stop();
+      }, { threshold: 0.02 }).observe(hero);
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) stop(); else if (inView) start();
+    });
+    let rsz = 0;
+    window.addEventListener('resize', () => {
+      clearTimeout(rsz);
+      rsz = setTimeout(() => { resize(); build(); }, 180);
+    });
+
+    resize();
+    build();
+    start();
+  })();
 
   loadSettings();
 })();
