@@ -1,0 +1,50 @@
+name: Build SigmaCut.exe
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Download static ffmpeg (gyan.dev essentials build)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile ffmpeg.zip
+          Expand-Archive ffmpeg.zip -DestinationPath ffmpeg_dl
+          New-Item -ItemType Directory -Force -Path bin | Out-Null
+          $ff = Get-ChildItem -Recurse ffmpeg_dl -Filter ffmpeg.exe | Select-Object -First 1
+          $fp = Get-ChildItem -Recurse ffmpeg_dl -Filter ffprobe.exe | Select-Object -First 1
+          Copy-Item $ff.FullName bin/ffmpeg.exe
+          Copy-Item $fp.FullName bin/ffprobe.exe
+          Get-ChildItem bin
+
+      - name: Build SigmaCut.exe with PyInstaller
+        run: >
+          pyinstaller --noconfirm --onefile --windowed --name SigmaCut
+          --add-data "static;static"
+          --add-binary "bin/ffmpeg.exe;bin"
+          --add-binary "bin/ffprobe.exe;bin"
+          --collect-all uvicorn
+          --collect-all yt_dlp
+          launcher.py
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SigmaCut
+          path: dist/SigmaCut.exe
