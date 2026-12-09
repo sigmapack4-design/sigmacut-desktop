@@ -222,5 +222,43 @@
     }
   };
 
+  // --- auto-update ---
+  const uBanner = $('#updateBanner'), uText = $('#updateText'),
+        uStatus = $('#updateStatus'), uBtn = $('#updateNowBtn');
+  let latestVer = null;
+  async function checkUpdate() {
+    try {
+      const r = await fetch('/api/update/check');
+      const d = await r.json();
+      const vEl = $('#appVersion');
+      if (vEl && d.current) vEl.textContent = 'v' + d.current;
+      if (d.update_available && d.latest) {
+        latestVer = d.latest;
+        if (sessionStorage.getItem('updDismissed') !== d.latest) {
+          uText.textContent = 'A new version of SIGMA CUT is available (v' + d.latest + ').';
+          uBanner.style.display = 'block';
+        }
+      }
+    } catch (e) { /* offline: stay silent */ }
+  }
+  $('#updateDismiss').onclick = () => {
+    uBanner.style.display = 'none';
+    if (latestVer) sessionStorage.setItem('updDismissed', latestVer);
+  };
+  uBtn.onclick = async () => {
+    uBtn.disabled = true;
+    uStatus.textContent = 'Downloading the update — SIGMA CUT will restart when it is ready. Do not close the app.';
+    try {
+      const r = await fetch('/api/update/apply', { method: 'POST' });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.detail || 'The update failed. Please try again later.');
+      uStatus.textContent = d.message || 'Update downloaded. Restarting…';
+    } catch (e) {
+      uStatus.textContent = e.message;
+      uBtn.disabled = false;
+    }
+  };
+  checkUpdate();
+
   loadSettings();
 })();

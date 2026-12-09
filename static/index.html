@@ -247,6 +247,15 @@
   #navSettings:hover{color:#fff}
   .settings-open-btn{margin-top:11px}
 
+  /* auto-update banner */
+  #updateBanner{display:none;background:linear-gradient(90deg,rgba(255,138,61,.16),rgba(255,138,61,.05));border-bottom:1px solid rgba(255,138,61,.45);padding:11px 0}
+  #updateBanner .wrap{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  #updateText{font-size:14px;font-weight:600}
+  #updateStatus{font-size:13px;color:var(--muted)}
+  #updateDismiss{margin-left:auto;background:none;border:0;color:var(--muted);font-size:17px;cursor:pointer;line-height:1;padding:4px 6px}
+  #updateDismiss:hover{color:#fff}
+  .foot-ver{opacity:.75}
+
   @media(max-width:900px){
     .bento{grid-template-columns:1fr 1fr}
     .bcard.tall{grid-row:auto}
@@ -278,6 +287,15 @@
     <a class="btn btn-org" href="#tool">Start Clipping →</a>
   </div>
 </header>
+
+<div id="updateBanner" role="status">
+  <div class="wrap">
+    <span id="updateText"></span>
+    <button class="btn btn-org" id="updateNowBtn" type="button">Update now</button>
+    <span id="updateStatus"></span>
+    <button id="updateDismiss" type="button" title="Dismiss">✕</button>
+  </div>
+</div>
 
 <main class="wrap">
   <!-- HERO -->
@@ -535,7 +553,7 @@
       <a class="logo" href="#">SIGMA CUT<span class="dot"></span></a>
       <div class="fl"><a href="#features">Features</a><a href="#how">How It Works</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a><a class="support-link" href="https://whatsapp.com/channel/0029VbE0bx5BKfhvceuZrE1I" target="_blank" rel="noopener">Support</a></div>
     </div>
-    <p class="foot-note">SIGMA CUT — Free AI Clipping Tool • SIGMA (LWS)<br>Need help? <a class="support-link" href="https://whatsapp.com/channel/0029VbE0bx5BKfhvceuZrE1I" target="_blank" rel="noopener">Join our WhatsApp Channel (Support)</a></p>
+    <p class="foot-note">SIGMA CUT — Free AI Clipping Tool • SIGMA (LWS) <span class="foot-ver">• Version <span id="appVersion"></span></span><br>Need help? <a class="support-link" href="https://whatsapp.com/channel/0029VbE0bx5BKfhvceuZrE1I" target="_blank" rel="noopener">Join our WhatsApp Channel (Support)</a></p>
   </div>
 </footer>
 

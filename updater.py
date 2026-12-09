@@ -1,0 +1,193 @@
+#!/usr/bin/env python3
+"""Auto-update for SIGMA CUT desktop.
+
+On startup a background thread checks the latest GitHub Release of the
+public repo sigmapack4-design/sigmacut-desktop (anonymous API call — no
+token needed on user machines) and caches the result. The UI polls
+/api/update/check and offers a one-click update when a newer version
+exists.
+
+Applying an update only works in the frozen SigmaCut.exe: the new exe is
+downloaded to %TEMP%, its size is verified against the release asset
+metadata, and only then is a small batch script written that waits for
+this process to exit, swaps the exe, relaunches it and cleans up. The
+running exe is never touched before the download is complete and
+verified, so a failed update can never break the installed app.
+"""
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+import requests
+
+from version import VERSION
+
+REPO = 'sigmapack4-design/sigmacut-desktop'
+LATEST_URL = f'https://api.github.com/repos/{REPO}/releases/latest'
+ASSET_NAME = 'SigmaCut.exe'
+CHECK_TIMEOUT = 10
+CACHE_TTL = 3600  # seconds
+
+_cache = {'checked_at': 0.0, 'result': None}
+_cache_lock = threading.Lock()
+
+
+def parse_version(text):
+    """'v1.2.0' / '1.2.0' -> (1, 2, 0); None when no version is found."""
+    if not text:
+        return None
+    m = re.search(r'(\d+)\.(\d+)\.(\d+)', str(text))
+    if not m:
+        return None
+    return tuple(int(x) for x in m.groups())
+
+
+def is_newer(latest, current):
+    """True when `latest` is a strictly higher version than `current`."""
+    lv, cv = parse_version(latest), parse_version(current)
+    if lv is None or cv is None:
+        return False
+    return lv > cv
+
+
+def _fetch_latest():
+    r = requests.get(LATEST_URL, timeout=CHECK_TIMEOUT,
+                     headers={'Accept': 'application/vnd.github+json',
+                              'User-Agent': 'SigmaCut-Updater'})
+    r.raise_for_status()
+    rel = r.json()
+    tag = rel.get('tag_name') or ''
+    asset = None
+    for a in rel.get('assets') or []:
+        if a.get('name') == ASSET_NAME:
+            asset = {'name': a['name'], 'size': a.get('size'),
+                     'url': a.get('browser_download_url')}
+            break
+    return {
+        'current': VERSION,
+        'latest': tag.lstrip('v') if tag else None,
+        'tag': tag,
+        'update_available': bool(asset) and is_newer(tag, VERSION),
+        'release_notes': (rel.get('body') or '').strip(),
+        'asset': asset,
+    }
+
+
+def check_for_update(force=False):
+    """Cached update check. Never raises: on any failure (offline, GitHub
+    down, no release yet) it returns update_available=False."""
+    now = time.time()
+    with _cache_lock:
+        cached = _cache['result']
+        if (not force and cached is not None
+                and now - _cache['checked_at'] < CACHE_TTL):
+            return cached
+    try:
+        result = _fetch_latest()
+    except Exception as e:  # offline / API error — stay silent
+        result = {'current': VERSION, 'latest': None, 'tag': None,
+                  'update_available': False, 'release_notes': '',
+                  'asset': None, 'error': str(e)}
+    with _cache_lock:
+        _cache['result'] = result
+        _cache['checked_at'] = now
+    return result
+
+
+def start_background_check():
+    """Kick off a check in a daemon thread; never blocks startup."""
+    threading.Thread(target=check_for_update, kwargs={'force': True},
+                     daemon=True).start()
+
+
+def is_frozen():
+    return bool(getattr(sys, 'frozen', False))
+
+
+def _delayed_exit():
+    time.sleep(1.0)
+    os._exit(0)
+
+
+def _updater_bat(new_exe, target_exe, bat_path):
+    lines = [
+        '@echo off',
+        'setlocal',
+        'set "TRIES=0"',
+        ':retry',
+        'timeout /t 2 /nobreak >nul',
+        f'move /y "{new_exe}" "{target_exe}" >nul 2>&1',
+        'if not errorlevel 1 goto done',
+        'set /a TRIES+=1',
+        'if %TRIES% GEQ 45 goto fail',
+        'goto retry',
+        ':done',
+        f'start "" "{target_exe}"',
+        'goto cleanup',
+        ':fail',
+        f'del "{new_exe}" >nul 2>&1',
+        ':cleanup',
+        f'del "{bat_path}" >nul 2>&1',
+        '',
+    ]
+    return '\r\n'.join(lines)
+
+
+def apply_update():
+    """Download the latest release exe and swap it in on exit.
+
+    Returns (ok, message). Only works when running frozen as SigmaCut.exe;
+    in dev mode it returns a clear explanation instead.
+    """
+    if not is_frozen():
+        return False, ('Updates only work in the installed app '
+                       '(SigmaCut.exe). This is the development version, '
+                       'so no update was applied.')
+    info = check_for_update(force=True)
+    asset = info.get('asset')
+    if not info.get('update_available') or not asset or not asset.get('url'):
+        return False, 'No update is available right now.'
+
+    tmp_dir = tempfile.gettempdir()
+    new_exe = os.path.join(tmp_dir, 'SigmaCut-update.exe')
+    try:
+        with requests.get(asset['url'], stream=True, timeout=120,
+                          headers={'User-Agent': 'SigmaCut-Updater'}) as r:
+            r.raise_for_status()
+            with open(new_exe, 'wb') as f:
+                for chunk in r.iter_content(chunk_size=256 * 1024):
+                    if chunk:
+                        f.write(chunk)
+    except Exception as e:
+        return False, f'The update could not be downloaded ({e}). Please check your connection and try again.'
+
+    # Verify the download is complete before touching the installed exe.
+    try:
+        actual = os.path.getsize(new_exe)
+    except OSError:
+        return False, 'The update could not be downloaded. Please try again.'
+    if asset.get('size') is not None and actual != asset['size']:
+        try:
+            os.unlink(new_exe)
+        except OSError:
+            pass
+        return False, ('The downloaded update was incomplete, so nothing '
+                       'was changed. Please try again.')
+
+    target_exe = os.path.abspath(sys.executable)
+    bat_path = os.path.join(tmp_dir, 'sigmacut-updater.bat')
+    with open(bat_path, 'w') as f:
+        f.write(_updater_bat(new_exe, target_exe, bat_path))
+    try:
+        flags = 0x00000008 | 0x00000200  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+        subprocess.Popen(['cmd', '/c', bat_path], creationflags=flags,
+                         close_fds=True)
+    except Exception as e:
+        return False, f'The update was downloaded but could not be started ({e}).'
+    threading.Thread(target=_delayed_exit, daemon=True).start()
+    return True, ('Update downloaded. SIGMA CUT will now restart to finish '
+                  'installing the new version.')

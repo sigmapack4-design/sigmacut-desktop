@@ -22,6 +22,15 @@ your own PC — no server, no sign-up.
 4. **Download your clips** — 9:16 MP4 files with animated captions, ready
    for TikTok, Reels and Shorts.
 
+## Updates
+
+SIGMA CUT updates itself. When a new version is published, the app checks
+for it automatically at startup and shows a banner: *"A new version of
+SIGMA CUT is available (vX.Y.Z)."* Click **Update now** — the new version
+downloads, SIGMA CUT restarts, and you are on the latest version. Your
+saved Groq keys and clips are not affected. (An internet connection is
+needed for the check; if you are offline the app simply starts as usual.)
+
 ## Support
 
 Need help? Join our WhatsApp Channel (Support):
@@ -33,3 +42,20 @@ https://whatsapp.com/channel/0029VbE0bx5BKfhvceuZrE1I
   transcription API. Everything else (clip rendering) happens locally.
 - Your finished clips are saved in `%APPDATA%\SigmaCut\jobs\`.
 - To quit the app completely, end `SigmaCut.exe` from Task Manager.
+
+## For maintainers: releasing a new version
+
+Releases are fully automated through GitHub Actions
+(`.github/workflows/build.yml`):
+
+1. Bump `VERSION` in `version.py` (e.g. `"1.2.0"`).
+2. Commit and push to `main`.
+3. Create and push a matching tag: `git tag v1.2.0 && git push origin v1.2.0`
+   (the tag name must be `v` + the exact `VERSION` value).
+4. Actions builds `SigmaCut.exe` on a Windows runner and publishes a
+   GitHub Release for the tag with the exe attached.
+5. Every installed copy checks the latest Release at startup and prompts
+   its user to update — no manual redistribution needed.
+
+Pushing to `main` without a tag still builds the exe as a workflow
+artifact, but does not publish a Release or trigger user updates.

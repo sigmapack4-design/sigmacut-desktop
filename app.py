@@ -8,9 +8,13 @@ from pydantic import BaseModel
 import pipeline
 import settings as settings_mod
 import groq_transcribe
+import updater
 from paths import resource_base
 
 app = FastAPI(title='SIGMA CUT')
+
+# Background update check on startup: never blocks, silent on failure.
+updater.start_background_check()
 
 
 class UrlReq(BaseModel):
@@ -39,6 +43,22 @@ def save_settings(req: KeysReq):
     settings_mod.set_keys(req.keys)
     masked = settings_mod.masked_keys()
     return {'count': len(masked), 'keys': masked}
+
+
+@app.get('/api/update/check')
+def update_check():
+    info = updater.check_for_update()
+    return {'current': info['current'], 'latest': info['latest'],
+            'update_available': info['update_available'],
+            'release_notes': info['release_notes']}
+
+
+@app.post('/api/update/apply')
+def update_apply():
+    ok, message = updater.apply_update()
+    if not ok:
+        raise HTTPException(400, message)
+    return {'ok': True, 'message': message}
 
 
 @app.post('/api/process-url')
