@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """Auto-update for SIGMA CUT desktop.
 
-On startup a background thread checks the latest GitHub Release of the
-public repo sigmapack4-design/sigmacut-desktop (anonymous API call — no
-token needed on user machines) and caches the result. The UI polls
-/api/update/check and offers a one-click update when a newer version
-exists.
+On EVERY launch a background thread checks the latest GitHub Release of
+the public repo sigmapack4-design/sigmacut-desktop (anonymous API call —
+no token needed on user machines). The result is cached in memory only
+for the lifetime of that single run (to avoid hammering the API while
+the UI polls); the cache is never persisted, and startup explicitly
+resets it, so an old exe sitting in a folder for months still checks
+fresh the moment it is run and prompts its user to update. The UI polls
+/api/update/check and shows a prominent update modal when a newer
+version exists.
 
 Applying an update only works in the frozen SigmaCut.exe: the new exe is
 downloaded to %TEMP%, its size is verified against the release asset
@@ -34,6 +38,15 @@ CACHE_TTL = 3600  # seconds
 
 _cache = {'checked_at': 0.0, 'result': None}
 _cache_lock = threading.Lock()
+
+
+def reset_cache():
+    """Drop any cached check result. Called once at startup so every
+    launch performs a genuinely fresh update check — the cache below
+    only deduplicates checks within a single run of the app."""
+    with _cache_lock:
+        _cache['result'] = None
+        _cache['checked_at'] = 0.0
 
 
 def parse_version(text):

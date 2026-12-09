@@ -59,3 +59,20 @@ jobs:
         with:
           files: dist/SigmaCut.exe
           generate_release_notes: true
+
+      - name: Delete older releases (keep only the one just published)
+        if: startsWith(github.ref, 'refs/tags/v')
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $keep = "${{ github.ref_name }}"
+          $releases = gh api "repos/${{ github.repository }}/releases?per_page=100" | ConvertFrom-Json
+          foreach ($r in $releases) {
+            if ($r.tag_name -ne $keep) {
+              Write-Host "Deleting old release $($r.tag_name) (id $($r.id))"
+              gh api -X DELETE "repos/${{ github.repository }}/releases/$($r.id)"
+            }
+          }
+          Write-Host "Kept release $keep"

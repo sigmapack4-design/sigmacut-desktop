@@ -13,7 +13,9 @@ from paths import resource_base
 
 app = FastAPI(title='SIGMA CUT')
 
-# Background update check on startup: never blocks, silent on failure.
+# Fresh update check on every launch: clear any cached result, then kick
+# off a background check. Never blocks, silent on failure.
+updater.reset_cache()
 updater.start_background_check()
 
 
@@ -40,7 +42,9 @@ def get_settings():
 
 @app.post('/api/settings')
 def save_settings(req: KeysReq):
-    settings_mod.set_keys(req.keys)
+    # Rows may include masked placeholders ("...ab12") for keys the user
+    # kept unchanged in the Settings list; resolve them to the real keys.
+    settings_mod.set_keys(settings_mod.resolve_keys(req.keys))
     masked = settings_mod.masked_keys()
     return {'count': len(masked), 'keys': masked}
 

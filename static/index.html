@@ -247,14 +247,20 @@
   #navSettings:hover{color:#fff}
   .settings-open-btn{margin-top:11px}
 
-  /* auto-update banner */
-  #updateBanner{display:none;background:linear-gradient(90deg,rgba(255,138,61,.16),rgba(255,138,61,.05));border-bottom:1px solid rgba(255,138,61,.45);padding:11px 0}
-  #updateBanner .wrap{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-  #updateText{font-size:14px;font-weight:600}
-  #updateStatus{font-size:13px;color:var(--muted)}
-  #updateDismiss{margin-left:auto;background:none;border:0;color:var(--muted);font-size:17px;cursor:pointer;line-height:1;padding:4px 6px}
-  #updateDismiss:hover{color:#fff}
+  /* auto-update modal */
+  .update-overlay{z-index:300}
+  .update-modal{border-color:rgba(255,138,61,.55);box-shadow:0 0 0 1px rgba(255,138,61,.25),0 40px 100px rgba(0,0,0,.7)}
+  .update-notes{background:#070b11;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:12.5px;color:var(--muted);white-space:pre-wrap;word-break:break-word;max-height:150px;overflow-y:auto;margin-bottom:12px;font-family:inherit}
   .foot-ver{opacity:.75}
+
+  /* dynamic API key list */
+  .key-list{display:grid;gap:9px;margin-bottom:6px}
+  .key-row{display:flex;gap:8px;align-items:center}
+  .key-row input[type=password],.key-row input[type=text]{flex:1;background:#070b11;border:1px solid var(--line);border-radius:11px;color:var(--txt);padding:12px;font-size:14px;outline:none;min-width:0}
+  .key-row input:focus{border-color:rgba(255,138,61,.6)}
+  .key-row .key-rm{flex:0 0 auto;background:rgba(255,255,255,.05);border:1px solid var(--line);color:#ffb59d;width:38px;height:42px;border-radius:10px;cursor:pointer;font-size:14px}
+  .key-row .key-rm:hover{border-color:rgba(255,120,90,.6);color:#ff8f73}
+  .add-key-btn{margin-top:4px}
 
   @media(max-width:900px){
     .bento{grid-template-columns:1fr 1fr}
@@ -288,12 +294,20 @@
   </div>
 </header>
 
-<div id="updateBanner" role="status">
-  <div class="wrap">
-    <span id="updateText"></span>
-    <button class="btn btn-org" id="updateNowBtn" type="button">Update now</button>
-    <span id="updateStatus"></span>
-    <button id="updateDismiss" type="button" title="Dismiss">✕</button>
+<!-- UPDATE MODAL: shown on launch whenever a newer release exists -->
+<div class="modal-overlay update-overlay" id="updateModal">
+  <div class="modal update-modal">
+    <div class="modal-head">
+      <h3>🚀 Update Available</h3>
+    </div>
+    <p class="modal-txt" id="updateModalText">A new version of SIGMA CUT is available.</p>
+    <pre class="update-notes" id="updateModalNotes" style="display:none"></pre>
+    <p class="modal-txt">Updating takes a few seconds: the new version downloads, SIGMA CUT restarts, and you keep all your saved API keys and clips. If you choose <b>Later</b>, this reminder will appear again the next time you start the app.</p>
+    <div class="modal-actions">
+      <button class="btn btn-org" id="updateApplyBtn" type="button">Update now</button>
+      <button class="btn btn-ghost" id="updateLaterBtn" type="button">Later</button>
+    </div>
+    <p class="modal-status" id="updateModalStatus"></p>
   </div>
 </div>
 
@@ -564,17 +578,10 @@
       <h3>Settings — Groq API Keys</h3>
       <button class="modal-x" id="settingsClose" type="button">✕</button>
     </div>
-    <p class="modal-txt">SIGMA CUT transcribes videos with your own free Groq API key — nothing is uploaded to our servers. Get a key free at <a href="https://groq.com" target="_blank" rel="noopener">groq.com</a> → Console → <b>API Keys</b>. You can save up to 3 keys; if one hits Groq's free rate limit, the next one is used automatically. Keys are stored only on this PC.</p>
+    <p class="modal-txt">SIGMA CUT transcribes videos with your own free Groq API key — nothing is uploaded to our servers. Get a key free at <a href="https://groq.com" target="_blank" rel="noopener">groq.com</a> → Console → <b>API Keys</b>. You can save <b>as many keys as you like</b>; if one hits Groq's free rate limit, the next one is used automatically. Keys are stored only on this PC.</p>
     <div class="saved-keys" id="savedKeys"></div>
-    <label>Groq API Key 1
-      <input type="password" id="key1" placeholder="gsk_..." autocomplete="off">
-    </label>
-    <label>Groq API Key 2 (optional)
-      <input type="password" id="key2" placeholder="gsk_..." autocomplete="off">
-    </label>
-    <label>Groq API Key 3 (optional)
-      <input type="password" id="key3" placeholder="gsk_..." autocomplete="off">
-    </label>
+    <div class="key-list" id="keyFields"></div>
+    <button class="btn btn-ghost add-key-btn" id="addKeyBtn" type="button">+ Add another key</button>
     <div class="modal-actions">
       <button class="btn btn-org" id="saveKeysBtn" type="button">Save Keys</button>
       <button class="btn btn-ghost" id="clearKeysBtn" type="button">Remove All Keys</button>

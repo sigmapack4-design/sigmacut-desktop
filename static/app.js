@@ -142,27 +142,56 @@
     }
   };
 
-  // ---------- Settings (Groq API keys) ----------
+  // ---------- Settings (Groq API keys — unlimited, dynamic list) ----------
   const modal = $('#settingsModal'), savedKeysBox = $('#savedKeys');
   const settingsStatus = $('#settingsStatus');
+  const keyFields = $('#keyFields');
 
   function setSettingsStatus(msg, isErr) {
     settingsStatus.textContent = msg || '';
     settingsStatus.classList.toggle('err', !!isErr);
   }
 
-  function renderSavedKeys(data) {
-    savedKeysBox.innerHTML = '';
-    if (!data || !data.count) {
-      savedKeysBox.innerHTML = '<div class="sk">No API key saved yet — paste your free Groq key below.</div>';
-      return;
+  // One row per key. Saved keys appear as masked, read-only rows
+  // (data-masked holds the "...ab12" placeholder the backend resolves
+  // back to the real key on save); new keys are password inputs.
+  // Every row has its own remove button.
+  function addKeyRow(maskedValue) {
+    const row = document.createElement('div');
+    row.className = 'key-row';
+    const input = document.createElement('input');
+    if (maskedValue) {
+      input.type = 'text';
+      input.value = maskedValue;
+      input.readOnly = true;
+      input.dataset.masked = maskedValue;
+      input.title = 'Saved key (only the last characters are shown)';
+    } else {
+      input.type = 'password';
+      input.placeholder = 'gsk_...';
+      input.autocomplete = 'off';
     }
-    data.keys.forEach((k, i) => {
-      const d = document.createElement('div');
-      d.className = 'sk';
-      d.innerHTML = '<b>✓ Saved</b> — Key ' + (i + 1) + ' ending in ' + k;
-      savedKeysBox.appendChild(d);
-    });
+    const rm = document.createElement('button');
+    rm.type = 'button';
+    rm.className = 'key-rm';
+    rm.title = 'Remove this key';
+    rm.textContent = '✕';
+    rm.onclick = () => row.remove();
+    row.appendChild(input);
+    row.appendChild(rm);
+    keyFields.appendChild(row);
+    return input;
+  }
+
+  function renderSavedKeys(data) {
+    keyFields.innerHTML = '';
+    if (!data || !data.count) {
+      savedKeysBox.innerHTML = '<div class="sk">No API key saved yet — paste your free Groq key below. You can add as many keys as you like.</div>';
+    } else {
+      savedKeysBox.innerHTML = '<div class="sk"><b>✓ ' + data.count + ' key(s) saved.</b> Remove any key with its ✕ button, or add more below.</div>';
+      data.keys.forEach(k => addKeyRow(k));
+    }
+    addKeyRow(null); // one empty field ready for the next key
   }
 
   async function loadSettings() {
@@ -175,7 +204,6 @@
   function openSettings() {
     modal.classList.add('open');
     setSettingsStatus('');
-    ['key1', 'key2', 'key3'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
     loadSettings();
   }
   function closeSettings() { modal.classList.remove('open'); }
@@ -185,11 +213,18 @@
   if (openSettingsBtn) openSettingsBtn.onclick = openSettings;
   $('#settingsClose').onclick = closeSettings;
   modal.addEventListener('click', (e) => { if (e.target === modal) closeSettings(); });
+  $('#addKeyBtn').onclick = () => { const i = addKeyRow(null); if (i) i.focus(); };
 
   $('#saveKeysBtn').onclick = async () => {
-    const keys = ['key1', 'key2', 'key3']
-      .map(id => document.getElementById(id).value.trim())
-      .filter(Boolean);
+    const keys = [];
+    keyFields.querySelectorAll('.key-row input').forEach(inp => {
+      const v = inp.value.trim();
+      if (!v) return;
+      // Untouched saved rows send their masked placeholder; the backend
+      // resolves it back to the stored key. Edited/new rows send the
+      // typed value as a new key.
+      keys.push(inp.dataset.masked && v === inp.dataset.masked ? inp.dataset.masked : v);
+    });
     if (!keys.length) {
       setSettingsStatus('Paste at least one Groq API key first — or use "Remove All Keys" to clear saved keys.', true);
       return;
@@ -202,7 +237,6 @@
       const data = await r.json();
       if (!r.ok) throw new Error(data.detail || 'Could not save keys.');
       renderSavedKeys(data);
-      ['key1', 'key2', 'key3'].forEach(id => { document.getElementById(id).value = ''; });
       setSettingsStatus(data.count + ' key(s) saved. You can start clipping now.');
     } catch (e) {
       setSettingsStatus(e.message, true);
@@ -222,10 +256,10 @@
     }
   };
 
-  // --- auto-update ---
-  const uBanner = $('#updateBanner'), uText = $('#updateText'),
-        uStatus = $('#updateStatus'), uBtn = $('#updateNowBtn');
-  let latestVer = null;
+  // --- auto-update: prominent modal prompt, checked fresh every launch ---
+  const uModal = $('#updateModal'), uText = $('#updateModalText'),
+        uNotes = $('#updateModalNotes'), uStatus = $('#updateModalStatus'),
+        uBtn = $('#updateApplyBtn');
   async function checkUpdate() {
     try {
       const r = await fetch('/api/update/check');
@@ -233,17 +267,18 @@
       const vEl = $('#appVersion');
       if (vEl && d.current) vEl.textContent = 'v' + d.current;
       if (d.update_available && d.latest) {
-        latestVer = d.latest;
-        if (sessionStorage.getItem('updDismissed') !== d.latest) {
-          uText.textContent = 'A new version of SIGMA CUT is available (v' + d.latest + ').';
-          uBanner.style.display = 'block';
+        uText.textContent = 'A new version of SIGMA CUT is available: v' + d.latest +
+          ' (you have v' + d.current + '). Update now to get the latest fixes and features.';
+        if (d.release_notes) {
+          uNotes.textContent = d.release_notes.slice(0, 600);
+          uNotes.style.display = 'block';
         }
+        uModal.classList.add('open');
       }
     } catch (e) { /* offline: stay silent */ }
   }
-  $('#updateDismiss').onclick = () => {
-    uBanner.style.display = 'none';
-    if (latestVer) sessionStorage.setItem('updDismissed', latestVer);
+  $('#updateLaterBtn').onclick = () => {
+    uModal.classList.remove('open'); // will prompt again on the next launch
   };
   uBtn.onclick = async () => {
     uBtn.disabled = true;
