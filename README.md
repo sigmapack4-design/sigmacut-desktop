@@ -31,6 +31,20 @@ Runs 100% on your own PC, powered by **your own free Groq API key**.
 
 </div>
 
+## ▸ Downloads
+
+Every button below always serves the **newest** version.
+
+| Platform | Download |
+|----------|----------|
+| 🪟 **Windows** | [⬇ **Download SigmaCut.exe**](https://github.com/sigmapack4-design/sigmacut-desktop/releases/latest/download/SigmaCut.exe) |
+| 🐧 **Linux** | [⬇ **Download SigmaCut-Linux**](https://github.com/sigmapack4-design/sigmacut-desktop/releases/latest/download/SigmaCut-Linux) |
+| 🍎 **macOS** | [⬇ **Download SigmaCut-macOS.zip**](https://github.com/sigmapack4-design/sigmacut-desktop/releases/latest/download/SigmaCut-macOS.zip) |
+| 📱 **iPhone (iOS)** | ![Coming Soon](https://img.shields.io/badge/COMING-SOON-lightgrey?style=for-the-badge) |
+| 📱 **Android** | ![Coming Soon](https://img.shields.io/badge/COMING-SOON-lightgrey?style=for-the-badge) |
+
+<sub>🍎 **macOS note:** the build is unsigned, so on first launch macOS Gatekeeper will block a double-click open — **right-click the app → Open** (then confirm once) and it runs normally from then on.</sub>
+
 ---
 
 ## ▸ What is this?
@@ -71,9 +85,14 @@ key it needs is a **free Groq API key that you own**.
 
 ## ▸ Setup guide
 
-1. **Download** `SigmaCut.exe` using the big button above.
-2. **Run it.** Windows may show a SmartScreen prompt for a new app — choose
-   *More info → Run anyway*. Your browser opens automatically at the SIGMA CUT
+1. **Download** the build for your platform from the **Downloads** section above.
+2. **Run it.**
+   - 🪟 *Windows:* double-click `SigmaCut.exe`. Windows may show a SmartScreen
+     prompt for a new app — choose *More info → Run anyway*.
+   - 🐧 *Linux:* `chmod +x SigmaCut-Linux`, then run `./SigmaCut-Linux`.
+   - 🍎 *macOS:* unzip, then **right-click `SigmaCut.app` → Open** the first
+     time (the build is unsigned, so Gatekeeper asks once).
+   Your browser opens automatically at the SIGMA CUT
    page (`http://127.0.0.1:8900`).
 3. **Add your Groq API key** in **Settings** (next section — takes 2 minutes, free).
 4. **Paste a video link → Get Viral Clips → download your clips.** Done.
@@ -132,9 +151,11 @@ Releases are fully automated through GitHub Actions (`.github/workflows/build.ym
 2. Commit and push to `main`.
 3. Create and push a matching tag: `git tag v1.3.0 && git push origin v1.3.0`
    (tag name must be `v` + the exact `VERSION` value).
-4. Actions builds `SigmaCut.exe` on a Windows runner, publishes a GitHub
-   Release for the tag with the exe attached, and **deletes all older
-   releases** — only the newest release is ever kept.
+4. Actions builds all three desktop packages on a runner matrix
+   (Windows `SigmaCut.exe`, Linux `SigmaCut-Linux`, macOS
+   `SigmaCut-macOS.zip`), publishes one GitHub Release for the tag with all
+   three attached, and **deletes all older releases** — only the newest
+   release is ever kept.
 5. Every installed copy checks the latest Release at startup and prompts its
    user to update — no manual redistribution needed.
 
