@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="assets/banner.gif" alt="SIGMA CUT — Free AI Auto-Clipping Tool" width="900">
+
 ```text
 ███████╗██╗ ██████╗ ███╗   ███╗ █████╗      ██████╗██╗   ██╗████████╗
 ██╔════╝██║██╔════╝ ████╗ ████║██╔══██╗    ██╔════╝██║   ██║╚══██╔══╝
