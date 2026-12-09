@@ -185,10 +185,13 @@ def render_clip(job_dir, src, moment, idx):
     ass = os.path.join(job_dir, f'clip{idx}.ass')
     build_ass(moment['words'], start, ass)
     out = os.path.join(job_dir, f'clip{idx}.mp4')
+    # Escape the ASS path for ffmpeg's filter parser (Windows paths contain
+    # backslashes and a drive-letter colon, which the parser would mangle).
+    ass_esc = ass.replace('\\', '\\\\').replace(':', '\\:').replace("'", "\\'")
     fc = ("[0:v]split[a][b];"
           "[a]scale=270:480,boxblur=22:4,scale=1080:1920,eq=brightness=-0.14[bg];"
           "[b]scale=1080:-2[fg];"
-          f"[bg][fg]overlay=(W-w)/2:(H-h)/2,subtitles='{ass}'[v]")
+          f"[bg][fg]overlay=(W-w)/2:(H-h)/2,subtitles='{ass_esc}'[v]")
     r = run([bin_path('ffmpeg'), '-y', '-v', 'error', '-ss', str(start), '-i', src, '-t', str(dur),
              '-filter_complex', fc, '-map', '[v]', '-map', '0:a',
              '-c:v', 'libx264', '-profile:v', 'high', '-pix_fmt', 'yuv420p',
