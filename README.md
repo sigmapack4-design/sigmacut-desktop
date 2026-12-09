@@ -43,7 +43,7 @@ Every button below always serves the **newest** version.
 | 📱 **iPhone (iOS)** | ![Coming Soon](https://img.shields.io/badge/COMING-SOON-lightgrey?style=for-the-badge) |
 | 📱 **Android** | ![Coming Soon](https://img.shields.io/badge/COMING-SOON-lightgrey?style=for-the-badge) |
 
-<sub>🍎 **macOS note:** the build is unsigned, so on first launch macOS Gatekeeper will block a double-click open — **right-click the app → Open** (then confirm once) and it runs normally from then on.</sub>
+<sub>🍎 **macOS note:** the build is for **Apple Silicon** Macs and is unsigned, so on first launch macOS Gatekeeper will block a double-click open — **right-click the app → Open** (then confirm once) and it runs normally from then on.</sub>
 
 ---
 
