@@ -57,6 +57,34 @@ jobs:
           Copy-Item $fp.FullName bin/ffprobe.exe
           Get-ChildItem bin
 
+      # Verify BEFORE packing: a truncated/corrupt ffmpeg packed into the
+      # app only fails later on the user's machine (PyInstaller extraction
+      # error), so every binary must prove it runs here first.
+      - name: Verify bundled ffmpeg (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($f in @('bin/ffmpeg.exe', 'bin/ffprobe.exe')) {
+            $size = (Get-Item $f).Length
+            Write-Host "$f size=$size"
+            if ($size -lt 10MB) { throw "FAIL: $f is only $size bytes - download looks truncated" }
+          }
+          $ffv = & .\bin\ffmpeg.exe -version
+          if ($LASTEXITCODE -ne 0) { throw "FAIL: ffmpeg.exe -version exited $LASTEXITCODE" }
+          Write-Host ($ffv | Select-Object -First 1)
+          if (($ffv -join ' ') -notmatch 'ffmpeg version') { throw "FAIL: ffmpeg.exe -version output unexpected" }
+          $fpv = & .\bin\ffprobe.exe -version
+          if ($LASTEXITCODE -ne 0) { throw "FAIL: ffprobe.exe -version exited $LASTEXITCODE" }
+          Write-Host ($fpv | Select-Object -First 1)
+          if (($fpv -join ' ') -notmatch 'ffprobe version') { throw "FAIL: ffprobe.exe -version output unexpected" }
+          # functional smoke: encode a 1s clip, then probe it back
+          & .\bin\ffmpeg.exe -y -v error -f lavfi -i testsrc=duration=1:size=128x128:rate=10 -c:v libx264 -pix_fmt yuv420p $env:TEMP\sc-test.mp4
+          if ($LASTEXITCODE -ne 0) { throw "FAIL: ffmpeg.exe could not encode a test clip" }
+          $probe = & .\bin\ffprobe.exe -v error -show_entries format=duration -of csv=p=0 $env:TEMP\sc-test.mp4
+          if ($LASTEXITCODE -ne 0 -or -not $probe) { throw "FAIL: ffprobe.exe could not probe the test clip" }
+          Write-Host "Windows ffmpeg verified: encode+probe OK (duration $probe)"
+
       - name: Download static ffmpeg (Linux)
         if: runner.os == 'Linux'
         shell: bash
@@ -80,6 +108,36 @@ jobs:
           fi
           chmod +x bin/ffmpeg bin/ffprobe
           ./bin/ffmpeg -version | head -1
+
+      # Verify BEFORE packing: a truncated/corrupt ffmpeg packed into the
+      # app only fails later on the user's machine (PyInstaller extraction
+      # error), so every binary must prove it runs here first. No pipes:
+      # exit codes are checked directly so a broken binary fails loudly.
+      - name: Verify bundled ffmpeg (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in bin/ffmpeg bin/ffprobe; do
+            size=$(stat -c%s "$f")
+            echo "$f size=$size"
+            if [ "$size" -lt 10000000 ]; then
+              echo "FAIL: $f is only $size bytes - download looks truncated" >&2
+              exit 1
+            fi
+          done
+          ./bin/ffmpeg -version > /tmp/ff-ver.txt
+          head -1 /tmp/ff-ver.txt
+          grep -q "ffmpeg version" /tmp/ff-ver.txt || { echo "FAIL: ffmpeg -version output unexpected" >&2; exit 1; }
+          ./bin/ffprobe -version > /tmp/fp-ver.txt
+          head -1 /tmp/fp-ver.txt
+          grep -q "ffprobe version" /tmp/fp-ver.txt || { echo "FAIL: ffprobe -version output unexpected" >&2; exit 1; }
+          # functional smoke: encode a 1s clip, then probe it back
+          ./bin/ffmpeg -y -v error -f lavfi -i testsrc=duration=1:size=128x128:rate=10 -c:v libx264 -pix_fmt yuv420p /tmp/sc-test.mp4
+          dur=$(./bin/ffprobe -v error -show_entries format=duration -of csv=p=0 /tmp/sc-test.mp4)
+          [ -n "$dur" ] || { echo "FAIL: ffprobe could not probe the test clip" >&2; exit 1; }
+          sha256sum bin/ffmpeg bin/ffprobe
+          echo "Linux ffmpeg verified: encode+probe OK (duration $dur)"
 
       - name: Download static ffmpeg (macOS)
         if: runner.os == 'macOS'
@@ -105,6 +163,34 @@ jobs:
           chmod +x bin/ffmpeg bin/ffprobe
           ./bin/ffmpeg -version | head -1
 
+      # Verify BEFORE packing (same rule as Linux/Windows): sizes sane and
+      # both binaries must actually run + pass an encode/probe smoke test.
+      - name: Verify bundled ffmpeg (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in bin/ffmpeg bin/ffprobe; do
+            size=$(stat -f%z "$f")
+            echo "$f size=$size"
+            if [ "$size" -lt 10000000 ]; then
+              echo "FAIL: $f is only $size bytes - download looks truncated" >&2
+              exit 1
+            fi
+          done
+          ./bin/ffmpeg -version > /tmp/ff-ver.txt
+          head -1 /tmp/ff-ver.txt
+          grep -q "ffmpeg version" /tmp/ff-ver.txt || { echo "FAIL: ffmpeg -version output unexpected" >&2; exit 1; }
+          ./bin/ffprobe -version > /tmp/fp-ver.txt
+          head -1 /tmp/fp-ver.txt
+          grep -q "ffprobe version" /tmp/fp-ver.txt || { echo "FAIL: ffprobe -version output unexpected" >&2; exit 1; }
+          # functional smoke: encode a 1s clip, then probe it back
+          ./bin/ffmpeg -y -v error -f lavfi -i testsrc=duration=1:size=128x128:rate=10 -c:v libx264 -pix_fmt yuv420p /tmp/sc-test.mp4
+          dur=$(./bin/ffprobe -v error -show_entries format=duration -of csv=p=0 /tmp/sc-test.mp4)
+          [ -n "$dur" ] || { echo "FAIL: ffprobe could not probe the test clip" >&2; exit 1; }
+          shasum -a 256 bin/ffmpeg bin/ffprobe
+          echo "macOS ffmpeg verified: encode+probe OK (duration $dur)"
+
       # ---- PyInstaller builds ----
       - name: Build SigmaCut.exe (Windows)
         if: runner.os == 'Windows'
@@ -127,6 +213,37 @@ jobs:
           --collect-all uvicorn
           --collect-all yt_dlp
           launcher.py
+
+      # Boot the freshly packed Linux binary on the runner: if PyInstaller
+      # packed a bad ffmpeg, extraction dies here - not on a user's PC.
+      - name: Smoke test packed binary (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export HOME=$(mktemp -d)
+          export TMPDIR=$(mktemp -d)
+          chmod +x dist/SigmaCut-Linux
+          ./dist/SigmaCut-Linux > /tmp/sc-boot.log 2>&1 &
+          APP_PID=$!
+          trap "kill $APP_PID 2>/dev/null || true" EXIT
+          ok=""
+          for i in $(seq 1 60); do
+            if curl -sf http://127.0.0.1:8900/ -o /tmp/sc-ui.html; then ok=1; break; fi
+            sleep 2
+          done
+          if [ -z "$ok" ]; then
+            echo "FAIL: packed binary did not serve the UI" >&2
+            cat /tmp/sc-boot.log >&2 || true
+            exit 1
+          fi
+          grep -q "SIGMA CUT" /tmp/sc-ui.html || { echo "FAIL: UI content unexpected" >&2; exit 1; }
+          curl -sf http://127.0.0.1:8900/api/update/check | tee /tmp/sc-update.json
+          grep -q '"current"' /tmp/sc-update.json || { echo "FAIL: update check response unexpected" >&2; exit 1; }
+          code=$(curl -s -o /tmp/sc-guard.json -w "%{http_code}" -X POST http://127.0.0.1:8900/api/process-url -H "Content-Type: application/json" -d '{"url":"https://www.youtube.com/watch?v=dQw4w9WgXcQ"}')
+          echo "no-key guard HTTP $code: $(cat /tmp/sc-guard.json)"
+          [ "$code" = "400" ] || { echo "FAIL: expected 400 from no-key guard" >&2; exit 1; }
+          echo "Packed Linux binary smoke test PASSED"
 
       - name: Build SigmaCut.app (macOS)
         if: runner.os == 'macOS'

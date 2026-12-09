@@ -10,4 +10,4 @@ git tag (e.g. v1.1.0) — GitHub Actions builds SigmaCut.exe and publishes
 the Release automatically.
 """
 
-VERSION = "1.3.0"
+VERSION = "1.3.1"
