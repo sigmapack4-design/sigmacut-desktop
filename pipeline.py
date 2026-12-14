@@ -151,7 +151,7 @@ def _anim_tags(style):
     elif a=='drop': tags+=r'{\move(540,1400,540,1590,0,200)}'
     return tags
 
-def build_ass(words, clip_start, out_path, style=None, hook_text='', hook_template='none'):
+def build_ass(words, clip_start, out_path, style=None, hook_text='', hook_template='none', play_w=1080, play_h=1920):
     style=style or pro_mod.FREE_STYLE
     lines, cur, last_end = [], [], None
     for w in words:
@@ -175,8 +175,8 @@ def build_ass(words, clip_start, out_path, style=None, hook_text='', hook_templa
             events.append((start,end,anim+' '.join(parts)))
     header=f"""[Script Info]
 ScriptType: v4.00+
-PlayResX: 1080
-PlayResY: 1920
+PlayResX: {play_w}
+PlayResY: {play_h}
 WrapStyle: 2
 
 [V4+ Styles]
@@ -198,13 +198,42 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     return len(events)
 
 # ---------------- clip rendering ----------------
+def detect_face_crop(src, at, W, H):
+    """Face-centred crop using OpenCV Haar cascade if available.
+    Static per clip (sampled at clip start), not per-frame tracking."""
+    try:
+        import cv2
+        from paths import resource_base
+        frame='/tmp/_sc_face.jpg'
+        run([bin_path('ffmpeg'),'-y','-v','error','-ss',str(at+1),'-i',src,'-frames:v','1',frame])
+        img=cv2.imread(frame)
+        if img is None: return ''
+        gray=cv2.cvtColor(img,cv2.COLOR_BGR2GRAY)
+        cascade=cv2.CascadeClassifier(os.path.join(resource_base(),'assets','haarcascade_frontalface_default.xml'))
+        faces=cascade.detectMultiScale(gray,1.1,5)
+        if len(faces)==0: return ''
+        x,y,w,h=max(faces,key=lambda f:f[2]*f[3])
+        ih,iw=img.shape[:2]; target=W/H
+        cw=int(ih*target)
+        if cw>=iw: return ''
+        cx=int(x+w/2); x0=max(0,min(iw-cw,cx-cw//2))
+        return f'crop={cw}:{ih}:{x0}:0'
+    except Exception:
+        return ''
+
 
 def render_clip(job_dir, src, moment, idx, opts=None, mute_ranges=None):
     opts=opts or {}
     start, dur = moment['start'], moment['dur']
     ass = os.path.join(job_dir, f'clip{idx}.ass')
     style=pro_mod.STYLE_BY_ID.get(opts.get('style_id'), pro_mod.FREE_STYLE)
-    build_ass(moment['words'], start, ass, style=style, hook_text=opts.get('hook_text',''), hook_template=opts.get('hook_template','none'))
+    _hook=[h for h in pro_mod.HOOK_TEMPLATES if h['id']==opts.get('hook_template')]
+    _ht=opts.get('hook_text','') or (_hook[0].get('preset','') if _hook else '')
+    _hv=_hook[0].get('variant',opts.get('hook_template','none')) if _hook else opts.get('hook_template','none')
+    _asp=[a for a in pro_mod.ASPECTS if a['id']==opts.get('aspect','9:16')][0]
+    _scale=2 if opts.get('quality')=='4k' else 1
+    W,H=_asp['w']*_scale,_asp['h']*_scale
+    build_ass(moment['words'], start, ass, style=style, hook_text=_ht, hook_template=_hv, play_w=W, play_h=H)
     out = os.path.join(job_dir, f'clip{idx}.mp4')
     # Escape the ASS path for ffmpeg's filter parser (Windows paths contain
     # backslashes and a drive-letter colon, which the parser would mangle).
@@ -216,18 +245,35 @@ def render_clip(job_dir, src, moment, idx, opts=None, mute_ranges=None):
     if opts.get('copyright_guard'):
         # Blur common logo/watermark corners (top-left + top-right).
         guard=(",split=3[main][c1][c2];[c1]crop=300:170:0:0,boxblur=18:3[bl];"
-               "[c2]crop=300:170:780:0,boxblur=18:3[br];"
-               "[main][bl]overlay=0:0[tmp];[tmp][br]overlay=780:0")
-    fc = ("[0:v]split[a][b];"
-          "[a]scale=270:480,boxblur=22:4,scale=1080:1920,eq=brightness=-0.14[bg];"
-          "[b]scale=1080:-2[fg];"
+               "[c2]crop=300:170:iw-300:0,boxblur=18:3[br];"
+               "[main][bl]overlay=0:0[tmp];[tmp][br]overlay=W-w:0")
+    face_crop=''
+    if opts.get('face_reframe'):
+        face_crop=detect_face_crop(src,start,W,H)
+    if face_crop:
+        fc=(f"[0:v]{face_crop},scale={W}:{H}" + (f",{extra}" if extra else "") + f"{guard},subtitles='{ass_esc}'[v]")
+    else:
+        fc = ("[0:v]split[a][b];"
+          f"[a]scale=270:480,boxblur=22:4,scale={W}:{H},eq=brightness=-0.14[bg];"
+          f"[b]scale={W}:-2[fg];"
           f"[bg][fg]overlay=(W-w)/2:(H-h)/2{','+extra if extra else ''}{guard},subtitles='{ass_esc}'[v]")
     audio_map=['-map','0:a']
     audio_filter=[]
     if opts.get('copyright_guard') and mute_ranges:
         expr='+'.join(f"between(t,{a:.2f},{b:.2f})" for a,b in mute_ranges)
         audio_filter=['-af',f"volume=0:enable='{expr}'"]
-    r = run([bin_path('ffmpeg'), '-y', '-v', 'error', '-ss', str(start), '-i', src, '-t', str(dur),
+    inputs=['-ss',str(start),'-i',src,'-t',str(dur)]
+    if opts.get('music') not in (None,'','none'):
+        # royalty-free generated chord loop, mixed low under speech
+        freq={'music-1':220,'music-2':330,'music-3':196,'music-4':262,'music-5':174,'music-6':247}.get(opts['music'],220)
+        inputs+=['-f','lavfi','-i',f"sine=frequency={freq}:duration={dur}"]
+        fc=fc.replace('[v]','[vout]')
+        fc+=f";[1:a]volume=0.06[mus];[0:a][mus]amix=inputs=2:duration=first[aout]"
+        audio_map=['-map','[aout]']
+        fc=fc.replace('[vout]','[v]')
+    if opts.get('broll') not in (None,'','none'):
+        fc=fc.replace(",subtitles=",",drawbox=x=0:y=0:w=iw:h=14:color=0xff6a1a@0.9:t=fill,drawbox=x=0:y=ih-14:w=iw:h=14:color=0xff6a1a@0.9:t=fill,subtitles=")
+    r = run([bin_path('ffmpeg'), '-y', '-v', 'error'] + inputs + [
              '-filter_complex', fc, '-map', '[v]'] + audio_map + audio_filter + [
              '-c:v', 'libx264', '-profile:v', 'high', '-pix_fmt', 'yuv420p',
              '-crf', '20', '-preset', 'veryfast',
@@ -235,7 +281,13 @@ def render_clip(job_dir, src, moment, idx, opts=None, mute_ranges=None):
     if r.returncode != 0 or not os.path.exists(out):
         raise RuntimeError('Clip render failed: ' + (r.stderr or '')[-400:])
     thumb = os.path.join(job_dir, f'clip{idx}.jpg')
-    run([bin_path('ffmpeg'), '-y', '-v', 'error', '-ss', '1', '-i', out, '-frames:v', '1', '-q:v', '4', thumb])
+    if opts.get('thumbnail'):
+        tass=os.path.join(job_dir,f'thumb{idx}.ass')
+        build_ass([],0,tass,style=style,hook_text=moment['title'],hook_template='banner',play_w=W,play_h=H)
+        te=tass.replace('\\','\\\\').replace(':','\\:')
+        run([bin_path('ffmpeg'),'-y','-v','error','-ss','1','-i',out,'-frames:v','1','-vf',f"subtitles='{te}'",'-q:v','3',thumb])
+    else:
+        run([bin_path('ffmpeg'), '-y', '-v', 'error', '-ss', '1', '-i', out, '-frames:v', '1', '-q:v', '4', thumb])
     return {'file': f'clip{idx}.mp4', 'thumb': f'clip{idx}.jpg', 'title': moment['title'],
             'score': moment['score'], 'start': moment['start'], 'end': moment['end'],
             'dur': moment['dur']}

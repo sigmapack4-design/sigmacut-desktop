@@ -196,7 +196,7 @@ jobs:
         if: runner.os == 'Windows'
         run: >
           pyinstaller --noconfirm --onefile --windowed --name SigmaCut
-          --add-data "static;static"
+          --add-data "static;static" --add-data "assets;assets"
           --add-binary "bin/ffmpeg.exe;bin"
           --add-binary "bin/ffprobe.exe;bin"
           --collect-all uvicorn
@@ -207,7 +207,7 @@ jobs:
         if: runner.os == 'Linux'
         run: >
           pyinstaller --noconfirm --onefile --name SigmaCut-Linux
-          --add-data "static:static"
+          --add-data "static:static" --add-data "assets:assets"
           --add-binary "bin/ffmpeg:bin"
           --add-binary "bin/ffprobe:bin"
           --collect-all uvicorn
@@ -249,7 +249,7 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           pyinstaller --noconfirm --onedir --windowed --name SigmaCut \
-            --add-data "static:static" \
+            --add-data "static:static" --add-data "assets:assets" \
             --add-binary "bin/ffmpeg:bin" \
             --add-binary "bin/ffprobe:bin" \
             --collect-all uvicorn \

@@ -423,12 +423,15 @@
       style_id: $('#styleSel').value, grade_id: $('#gradeSel').value,
       effect_id: $('#effectSel').value, hook_template: $('#hookSel').value,
       hook_text: $('#hookText').value.trim(),
-      copyright_guard: $('#copyrightGuard').checked
+      copyright_guard: $('#copyrightGuard').checked,
+      aspect: $('#aspectSel').value, quality: $('#qualitySel').value,
+      music: $('#musicSel').value, broll: $('#brollSel').value,
+      face_reframe: $('#faceReframe').checked, thumbnail: $('#thumbMaker').checked
     };
   }
   let isPro = false;
   function applyProLock() {
-    ['styleSel','gradeSel','effectSel','hookSel','hookText','copyrightGuard'].forEach(id => {
+    ['styleSel','gradeSel','effectSel','hookSel','hookText','copyrightGuard','aspectSel','qualitySel','musicSel','brollSel','faceReframe','thumbMaker'].forEach(id => {
       document.getElementById(id).disabled = !isPro;
     });
     $('#proLockNote').textContent = isPro
@@ -441,6 +444,8 @@
       cat.styles.forEach(st => { const o=document.createElement('option'); o.value=st.id; o.textContent=st.name; $('#styleSel').appendChild(o); });
       cat.grades.filter(g=>g.id!=='none').forEach(g => { const o=document.createElement('option'); o.value=g.id; o.textContent=g.name; $('#gradeSel').appendChild(o); });
       cat.effects.filter(e=>e.id!=='none').forEach(e => { const o=document.createElement('option'); o.value=e.id; o.textContent=e.name; $('#effectSel').appendChild(o); });
+      cat.music.filter(m=>m.id!=='none').forEach(m => { const o=document.createElement('option'); o.value=m.id; o.textContent=m.name; $('#musicSel').appendChild(o); });
+      cat.broll.filter(b=>b.id!=='none').forEach(b => { const o=document.createElement('option'); o.value=b.id; o.textContent=b.name; $('#brollSel').appendChild(o); });
       cat.hooks.filter(h=>h.id!=='none').forEach(h => { const o=document.createElement('option'); o.value=h.id; o.textContent=h.name; $('#hookSel').appendChild(o); });
       const lic = await (await fetch('/api/license')).json();
       isPro = !!lic.pro;

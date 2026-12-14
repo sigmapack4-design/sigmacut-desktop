@@ -148,7 +148,7 @@ def process_url(req: UrlReq):
     opts = check_options(req.options)
     require_key()
     job = pipeline.start_job('url', url=req.url,
-                             num_clips=max(1, min(5, req.num_clips)), lang=req.lang or 'auto', options=opts)
+                             num_clips=max(1, min(15 if license_mod.status().get('pro') else 5, req.num_clips)), lang=req.lang or 'auto', options=opts)
     pipeline.launch(job)
     return {'job_id': job['id']}
 
@@ -156,7 +156,7 @@ def process_url(req: UrlReq):
 @app.post('/api/upload')
 async def upload(file: UploadFile = File(...), num_clips: int = Form(3), lang: str = Form('auto'), options: str = Form('{}')):
     require_key()
-    job = pipeline.start_job('upload', num_clips=max(1, min(5, num_clips)), lang=lang or 'auto', options=check_options(json.loads(options or '{}')))
+    job = pipeline.start_job('upload', num_clips=max(1, min(15 if license_mod.status().get('pro') else 5, num_clips)), lang=lang or 'auto', options=check_options(json.loads(options or '{}')))
     ext = os.path.splitext(file.filename or '')[1].lower() or '.mp4'
     if ext not in ('.mp4', '.mkv', '.webm', '.mov', '.m4v', '.avi'):
         ext = '.mp4'

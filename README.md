@@ -80,11 +80,15 @@ key it needs is a **free Groq API key that you own**.
 
 Free stays **unlimited forever**. Pro unlocks the studio features:
 
-- **120 caption styles** — fonts, glow colours (red/green/neon…), templates and
+- **10–15 AI viral clips** per video, unlimited exports, no watermark, commercial use
+- **122 caption styles** incl. MrBeast Urdu+English — fonts, glow colours (red/green/neon…), templates and
   10 animations (pop, bounce, karaoke, shake, typewriter…)
 - **9 colour grades** (Vivid, Cinematic, Neon, HDR…) + **7 effects**
   (vignette, film grain, dream glow, slow zoom punch…)
-- **Hook overlays** — bold hook text on the first 3 seconds
+- **60+ hook templates** with preset hook lines
+- **Auto reframe** 9:16 / 1:1 / 16:9 with face-centred crop (OpenCV, sampled per clip)
+- **4K export**, generated royalty-free **music loops**, **B-roll overlays**, **thumbnail maker**
+- Processing is local on your PC (no priority server) — speed depends on your machine
 - **Copyright guard** — mutes audio segments flagged in the transcript
   (e.g. music) and blurs logo/watermark corners. *This reduces risk; it
   cannot guarantee a platform will not flag content. Only post content you
