@@ -9,6 +9,10 @@ import pipeline
 import settings as settings_mod
 import groq_transcribe
 import updater
+import pro as pro_mod
+import license as license_mod
+import json, time
+from paths import data_dir
 from paths import resource_base
 
 app = FastAPI(title='SIGMA CUT')
@@ -23,11 +27,31 @@ class UrlReq(BaseModel):
     url: str
     num_clips: int = 3
     lang: str = 'auto'
+    options: dict = {}
+
+class LicenseReq(BaseModel):
+    key: str
+
+class ContactReq(BaseModel):
+    name: str = ''
+    email: str = ''
+    message: str
+
+class ReviewReq(BaseModel):
+    name: str = 'Anonymous'
+    rating: int = 5
+    text: str
 
 
 class KeysReq(BaseModel):
     keys: list[str] = []
 
+
+def check_options(opts):
+    opts = opts or {}
+    if pro_mod.is_pro_selection(opts) and not license_mod.status().get('pro'):
+        raise HTTPException(402, 'This is a Pro feature. Pro is $29/year — activate a license key in Pricing, or use the free style (free plan is unlimited).')
+    return opts
 
 def require_key():
     if not settings_mod.get_keys():
@@ -65,21 +89,74 @@ def update_apply():
     return {'ok': True, 'message': message}
 
 
+@app.get('/api/pro/catalog')
+def pro_catalog():
+    return pro_mod.catalog()
+
+@app.get('/api/license')
+def license_status():
+    return license_mod.status()
+
+@app.post('/api/license/activate')
+def license_activate(req: LicenseReq):
+    st, err = license_mod.activate(req.key)
+    if err:
+        raise HTTPException(400, err)
+    return st
+
+@app.post('/api/license/deactivate')
+def license_deactivate():
+    return license_mod.deactivate()
+
+def _store(name):
+    p = os.path.join(data_dir(), name)
+    try:
+        with open(p) as f: return p, json.load(f)
+    except Exception:
+        return p, []
+
+@app.post('/api/contact')
+def contact(req: ContactReq):
+    if not req.message.strip():
+        raise HTTPException(400, 'Please write a message.')
+    p, items = _store('contact_messages.json')
+    items.append({'name': req.name[:80], 'email': req.email[:120],
+                  'message': req.message[:2000], 'ts': int(time.time())})
+    with open(p, 'w') as f: json.dump(items, f)
+    return {'ok': True, 'message': 'Message saved on this device. For a fast reply, also use the WhatsApp Channel support link.'}
+
+@app.get('/api/reviews')
+def reviews():
+    _, items = _store('reviews.json')
+    return {'reviews': items[-50:]}
+
+@app.post('/api/reviews')
+def add_review(req: ReviewReq):
+    if not req.text.strip():
+        raise HTTPException(400, 'Please write your review.')
+    p, items = _store('reviews.json')
+    items.append({'name': (req.name or 'Anonymous')[:60],
+                  'rating': max(1, min(5, req.rating)),
+                  'text': req.text[:600], 'ts': int(time.time())})
+    with open(p, 'w') as f: json.dump(items, f)
+    return {'ok': True, 'reviews': items[-50:]}
+
 @app.post('/api/process-url')
 def process_url(req: UrlReq):
     if not req.url.startswith(('http://', 'https://')):
         raise HTTPException(400, 'Please provide a valid video link (http/https).')
+    opts = check_options(req.options)
     require_key()
     job = pipeline.start_job('url', url=req.url,
-                             num_clips=max(1, min(5, req.num_clips)), lang=req.lang or 'auto')
+                             num_clips=max(1, min(5, req.num_clips)), lang=req.lang or 'auto', options=opts)
     pipeline.launch(job)
     return {'job_id': job['id']}
 
 
 @app.post('/api/upload')
-async def upload(file: UploadFile = File(...), num_clips: int = Form(3), lang: str = Form('auto')):
+async def upload(file: UploadFile = File(...), num_clips: int = Form(3), lang: str = Form('auto'), options: str = Form('{}')):
     require_key()
-    job = pipeline.start_job('upload', num_clips=max(1, min(5, num_clips)), lang=lang or 'auto')
+    job = pipeline.start_job('upload', num_clips=max(1, min(5, num_clips)), lang=lang or 'auto', options=check_options(json.loads(options or '{}')))
     ext = os.path.splitext(file.filename or '')[1].lower() or '.mp4'
     if ext not in ('.mp4', '.mkv', '.webm', '.mov', '.m4v', '.avi'):
         ext = '.mp4'

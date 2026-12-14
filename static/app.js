@@ -115,7 +115,7 @@
         if (!url) throw new Error('Please paste a video link first.');
         const r = await fetch('/api/process-url', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url, num_clips: parseInt(num), lang })
+          body: JSON.stringify({ url, num_clips: parseInt(num), lang, options: proOptions() })
         });
         const data = await r.json();
         if (!r.ok) throw new Error(data.detail || 'Server error');
@@ -124,7 +124,7 @@
         if (!pickedFile) throw new Error('Please select a video file first.');
         statusMsg.textContent = 'Uploading your video…';
         const fd = new FormData();
-        fd.append('file', pickedFile); fd.append('num_clips', num); fd.append('lang', lang);
+        fd.append('file', pickedFile); fd.append('num_clips', num); fd.append('lang', lang); fd.append('options', JSON.stringify(proOptions()));
         const r = await fetch('/api/upload', { method: 'POST', body: fd });
         const data = await r.json();
         if (!r.ok) throw new Error(data.detail || 'Upload failed');
@@ -414,6 +414,98 @@
     resize();
     build();
     start();
+  })();
+
+
+  // ---------- Pro studio ----------
+  function proOptions() {
+    return {
+      style_id: $('#styleSel').value, grade_id: $('#gradeSel').value,
+      effect_id: $('#effectSel').value, hook_template: $('#hookSel').value,
+      hook_text: $('#hookText').value.trim(),
+      copyright_guard: $('#copyrightGuard').checked
+    };
+  }
+  let isPro = false;
+  function applyProLock() {
+    ['styleSel','gradeSel','effectSel','hookSel','hookText','copyrightGuard'].forEach(id => {
+      document.getElementById(id).disabled = !isPro;
+    });
+    $('#proLockNote').textContent = isPro
+      ? '— Pro active ✓ All studio features unlocked.'
+      : '— 120 caption styles, grades, effects, hooks & copyright guard. Pro $29/year (see Pricing). Free plan stays unlimited.';
+  }
+  async function loadPro() {
+    try {
+      const cat = await (await fetch('/api/pro/catalog')).json();
+      cat.styles.forEach(st => { const o=document.createElement('option'); o.value=st.id; o.textContent=st.name; $('#styleSel').appendChild(o); });
+      cat.grades.filter(g=>g.id!=='none').forEach(g => { const o=document.createElement('option'); o.value=g.id; o.textContent=g.name; $('#gradeSel').appendChild(o); });
+      cat.effects.filter(e=>e.id!=='none').forEach(e => { const o=document.createElement('option'); o.value=e.id; o.textContent=e.name; $('#effectSel').appendChild(o); });
+      cat.hooks.filter(h=>h.id!=='none').forEach(h => { const o=document.createElement('option'); o.value=h.id; o.textContent=h.name; $('#hookSel').appendChild(o); });
+      const lic = await (await fetch('/api/license')).json();
+      isPro = !!lic.pro;
+      if (isPro) $('#licenseStatus').textContent = '✓ Pro active — ' + lic.days_left + ' days left.';
+    } catch (e) { /* offline */ }
+    applyProLock();
+  }
+  $('#activateBtn').onclick = async () => {
+    const key = $('#licenseKey').value.trim();
+    const st = $('#licenseStatus');
+    if (!key) { st.textContent = 'Paste your license key first.'; st.classList.add('err'); return; }
+    try {
+      const r = await fetch('/api/license/activate', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({key}) });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.detail || 'Activation failed.');
+      isPro = true; applyProLock();
+      st.classList.remove('err');
+      st.textContent = '✓ Pro activated — ' + d.days_left + ' days left. Enjoy the studio!';
+    } catch (e) { st.textContent = e.message; st.classList.add('err'); }
+  };
+  loadPro();
+
+  // ---------- Reviews ----------
+  function renderReviews(list) {
+    const box = $('#reviewList');
+    if (!list || !list.length) { box.innerHTML = '<p style="color:var(--muted)">No reviews yet — be the first.</p>'; return; }
+    box.innerHTML = '';
+    list.slice().reverse().forEach(rv => {
+      const d = document.createElement('div'); d.className = 'review-card';
+      const stars = document.createElement('div'); stars.className='stars'; stars.textContent = '★'.repeat(rv.rating) + '☆'.repeat(5-rv.rating);
+      const t = document.createElement('p'); t.textContent = rv.text; t.style.margin='6px 0';
+      const n = document.createElement('small'); n.textContent = '— ' + rv.name; n.style.color='var(--muted)';
+      d.append(stars,t,n); box.appendChild(d);
+    });
+  }
+  fetch('/api/reviews').then(r=>r.json()).then(d=>renderReviews(d.reviews)).catch(()=>{});
+  $('#revBtn').onclick = async () => {
+    try {
+      const r = await fetch('/api/reviews', { method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ name: $('#revName').value, rating: parseInt($('#revRating').value), text: $('#revText').value }) });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.detail || 'Could not submit.');
+      renderReviews(d.reviews); $('#revText').value='';
+      $('#revStatus').textContent = '✓ Thanks for your review!';
+    } catch (e) { $('#revStatus').textContent = e.message; $('#revStatus').classList.add('err'); }
+  };
+
+  // ---------- Contact ----------
+  $('#ctBtn').onclick = async () => {
+    try {
+      const r = await fetch('/api/contact', { method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ name: $('#ctName').value, email: $('#ctEmail').value, message: $('#ctMsg').value }) });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.detail || 'Could not send.');
+      $('#ctStatus').textContent = '✓ ' + d.message; $('#ctMsg').value='';
+    } catch (e) { $('#ctStatus').textContent = e.message; $('#ctStatus').classList.add('err'); }
+  };
+
+  // ---------- Cookie consent ----------
+  (function cookies() {
+    const banner = $('#cookieBanner');
+    if (!localStorage.getItem('sigmacut_cookie_consent')) banner.style.display = 'flex';
+    const choose = (v) => { localStorage.setItem('sigmacut_cookie_consent', v); banner.style.display = 'none'; };
+    $('#cookieAccept').onclick = () => choose('accepted');
+    $('#cookieDecline').onclick = () => choose('declined');
   })();
 
   loadSettings();

@@ -5,6 +5,7 @@ import os, re, json, subprocess, threading, time, uuid
 
 import groq_transcribe
 import settings as settings_mod
+import pro as pro_mod
 from paths import bin_path, data_dir
 
 BASE = os.path.dirname(os.path.abspath(__file__))
@@ -136,29 +137,43 @@ def ass_time(t):
     return f"{h}:{m:02d}:{s:05.2f}"
 
 
-def build_ass(words, clip_start, out_path):
-    # group words into lines of <=4, break on >0.7s pauses
+def _anim_tags(style):
+    a=style.get('animation','none'); glow=style.get('glow',0)
+    tags=''
+    if glow: tags+=r'{\blur%d}'%glow
+    if a=='pop': tags+=r'{\fscx60\fscy60\t(0,140,\fscx100\fscy100)}'
+    elif a=='fade': tags+=r'{\fad(160,60)}'
+    elif a=='slide-up': tags+=r'{\move(540,1680,540,1590,0,180)\fad(120,40)}'
+    elif a=='bounce': tags+=r'{\fscx70\fscy70\t(0,120,\fscx115\fscy115)\t(120,220,\fscx100\fscy100)}'
+    elif a=='zoom': tags+=r'{\fscx130\fscy130\t(0,200,\fscx100\fscy100)}'
+    elif a=='shake': tags+=r'{\frz-2\t(0,90,\frz2)\t(90,180,\frz0)}'
+    elif a=='glow-pulse': tags+=r'{\blur2\t(0,220,\blur8)}'
+    elif a=='drop': tags+=r'{\move(540,1400,540,1590,0,200)}'
+    return tags
+
+def build_ass(words, clip_start, out_path, style=None, hook_text='', hook_template='none'):
+    style=style or pro_mod.FREE_STYLE
     lines, cur, last_end = [], [], None
     for w in words:
         if cur and (len(cur) >= 4 or (last_end is not None and w['start'] - last_end > 0.7)):
             lines.append(cur); cur = []
         cur.append(w); last_end = w['end']
-    if cur:
-        lines.append(cur)
-    events = []
+    if cur: lines.append(cur)
+    events=[]; anim=_anim_tags(style)
     for line in lines:
-        texts = [w['word'].strip().upper() for w in line]
-        for k, w in enumerate(line):
-            start = w['start'] - clip_start
-            end = max(w['end'] - clip_start, start + 0.18)
-            parts = []
-            for m, t in enumerate(texts):
-                if m == k:
-                    parts.append(r'{\c&H0018C5F5&}' + t + r'{\c&H00FFFFFF&}')
-                else:
-                    parts.append(t)
-            events.append((start, end, ' '.join(parts)))
-    header = """[Script Info]
+        texts=[w['word'].strip().upper() for w in line]
+        for k,w in enumerate(line):
+            start=w['start']-clip_start; end=max(w['end']-clip_start,start+0.18)
+            if style.get('animation')=='typewriter':
+                texts_k=texts[:k+1]
+            else:
+                texts_k=texts
+            parts=[]
+            for m,t in enumerate(texts_k):
+                if m==k: parts.append(r'{\c&H00%s&}'%style['highlight']+t+r'{\c&H00%s&}'%style['base'])
+                else: parts.append(t)
+            events.append((start,end,anim+' '.join(parts)))
+    header=f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: 1080
 PlayResY: 1920
@@ -166,34 +181,54 @@ WrapStyle: 2
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,Arial,64,&H00FFFFFF,&H0018C5F5,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,5,0,2,50,50,330,1
+Style: Default,{style['font']},{style['size']},&H00{style['base']},&H00{style['highlight']},&H00{style['outline']},&H64000000,-1,0,0,0,100,100,0,0,1,5,2,2,50,50,330,1
+Style: Hook,{style['font']},72,&H00FFFFFF,&H00{style['highlight']},&H00000000,&H96000000,-1,0,0,0,100,100,0,0,3,4,0,8,60,60,180,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
-    with open(out_path, 'w') as f:
+    with open(out_path,'w') as f:
         f.write(header)
-        for s, e, t in events:
-            f.write(f"Dialogue: 0,{ass_time(s)},{ass_time(e)},Default,,0,0,0,,{t}\n")
+        if hook_text and hook_template not in (None,'','none'):
+            ht=hook_text.strip().upper()[:80]
+            if hook_template=='question' and not ht.endswith('?'): ht+='?'
+            f.write(f"Dialogue: 1,{ass_time(0)},{ass_time(3)},Hook,,0,0,0,,{{\\fad(200,200)\\fscx80\\fscy80\\t(0,200,\\fscx100\\fscy100)}}{ht}\n")
+        for s_,e,t in events:
+            f.write(f"Dialogue: 0,{ass_time(s_)},{ass_time(e)},Default,,0,0,0,,{t}\n")
     return len(events)
-
 
 # ---------------- clip rendering ----------------
 
-def render_clip(job_dir, src, moment, idx):
+def render_clip(job_dir, src, moment, idx, opts=None, mute_ranges=None):
+    opts=opts or {}
     start, dur = moment['start'], moment['dur']
     ass = os.path.join(job_dir, f'clip{idx}.ass')
-    build_ass(moment['words'], start, ass)
+    style=pro_mod.STYLE_BY_ID.get(opts.get('style_id'), pro_mod.FREE_STYLE)
+    build_ass(moment['words'], start, ass, style=style, hook_text=opts.get('hook_text',''), hook_template=opts.get('hook_template','none'))
     out = os.path.join(job_dir, f'clip{idx}.mp4')
     # Escape the ASS path for ffmpeg's filter parser (Windows paths contain
     # backslashes and a drive-letter colon, which the parser would mangle).
     ass_esc = ass.replace('\\', '\\\\').replace(':', '\\:').replace("'", "\\'")
+    grade=pro_mod.GRADE_BY_ID.get(opts.get('grade_id'),{}).get('filter','')
+    effect=pro_mod.EFFECT_BY_ID.get(opts.get('effect_id'),{}).get('filter','')
+    extra=','.join(x for x in [grade,effect] if x)
+    guard=''
+    if opts.get('copyright_guard'):
+        # Blur common logo/watermark corners (top-left + top-right).
+        guard=(",split=3[main][c1][c2];[c1]crop=300:170:0:0,boxblur=18:3[bl];"
+               "[c2]crop=300:170:780:0,boxblur=18:3[br];"
+               "[main][bl]overlay=0:0[tmp];[tmp][br]overlay=780:0")
     fc = ("[0:v]split[a][b];"
           "[a]scale=270:480,boxblur=22:4,scale=1080:1920,eq=brightness=-0.14[bg];"
           "[b]scale=1080:-2[fg];"
-          f"[bg][fg]overlay=(W-w)/2:(H-h)/2,subtitles='{ass_esc}'[v]")
+          f"[bg][fg]overlay=(W-w)/2:(H-h)/2{','+extra if extra else ''}{guard},subtitles='{ass_esc}'[v]")
+    audio_map=['-map','0:a']
+    audio_filter=[]
+    if opts.get('copyright_guard') and mute_ranges:
+        expr='+'.join(f"between(t,{a:.2f},{b:.2f})" for a,b in mute_ranges)
+        audio_filter=['-af',f"volume=0:enable='{expr}'"]
     r = run([bin_path('ffmpeg'), '-y', '-v', 'error', '-ss', str(start), '-i', src, '-t', str(dur),
-             '-filter_complex', fc, '-map', '[v]', '-map', '0:a',
+             '-filter_complex', fc, '-map', '[v]'] + audio_map + audio_filter + [
              '-c:v', 'libx264', '-profile:v', 'high', '-pix_fmt', 'yuv420p',
              '-crf', '20', '-preset', 'veryfast',
              '-c:a', 'aac', '-ar', '48000', '-ac', '2', out])
@@ -268,7 +303,14 @@ def process(job):
         update(job, stage='rendering', progress=65, message='Rendering clips...', clips=[])
         clips = []
         for i, m in enumerate(moments):
-            clip = render_clip(jd, src, m, i + 1)
+            mute=[]
+            if (job.get('options') or {}).get('copyright_guard'):
+                for seg in transcript['segments']:
+                    txt=(seg.get('text') or '').lower()
+                    if any(x in txt for x in ('[music]','[applause]','[laughter]','(music)')):
+                        a=max(0,seg['start']-m['start']); b=seg['end']-m['start']
+                        if b>0 and a<m['dur']: mute.append((a,min(b,m['dur'])))
+            clip = render_clip(jd, src, m, i + 1, opts=job.get('options') or {}, mute_ranges=mute)
             clips.append(clip)
             update(job, clips=clips, progress=65 + int(33 * (i + 1) / len(moments)),
                    message=f'Clip {i + 1}/{len(moments)} ready...')
@@ -277,11 +319,11 @@ def process(job):
         update(job, stage='error', message=str(e)[:500])
 
 
-def start_job(source_type, url=None, num_clips=3, lang='auto'):
+def start_job(source_type, url=None, num_clips=3, lang='auto', options=None):
     jid = uuid.uuid4().hex[:12]
     os.makedirs(job_path(jid), exist_ok=True)
     job = {'id': jid, 'source_type': source_type, 'url': url, 'num_clips': num_clips,
-           'lang': lang, 'stage': 'queued', 'progress': 2, 'message': 'Starting your job...',
+           'lang': lang, 'options': options or {}, 'stage': 'queued', 'progress': 2, 'message': 'Starting your job...',
            'clips': [], 'created': time.time()}
     with _lock:
         _jobs[jid] = job

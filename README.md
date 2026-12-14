@@ -13,7 +13,7 @@
 
 ### ⚡ Long video in. Viral clips out. ⚡
 
-**Free AI auto-clipping tool for Windows** — paste a link to any long video and
+**Free AI auto-clipping tool for Windows** (Free unlimited + optional Pro Studio $29/year) — paste a link to any long video and
 SIGMA CUT transcribes it, finds the most viral moments, and cuts them into
 **9:16 clips with animated captions**, ready for TikTok, Reels and Shorts.
 Runs 100% on your own PC, powered by **your own free Groq API key**.
@@ -61,7 +61,7 @@ Finding them by hand takes an hour of scrubbing timelines.
 [4] CUT        →  renders vertical 9:16 clips with animated captions
 ```
 
-No server. No account. No subscription. The app lives on your PC and the only
+No server. No account. Free plan is unlimited with no subscription; optional Pro Studio is $29/year. The app lives on your PC and the only
 key it needs is a **free Groq API key that you own**.
 
 ## ▸ Features
@@ -74,6 +74,27 @@ key it needs is a **free Groq API key that you own**.
 - 🔑 **Unlimited API keys** — add as many free Groq keys as you like in Settings; when one hits the free rate limit, the next takes over automatically
 - 🔄 **Self-updating** — every launch checks for a newer version and offers a one-click update (see below)
 - 🔒 **Private by design** — keys are stored only on your PC (`%APPDATA%\SigmaCut\settings.json`); rendering happens locally
+
+
+## ⭐ Pro Studio — $29/year (optional)
+
+Free stays **unlimited forever**. Pro unlocks the studio features:
+
+- **120 caption styles** — fonts, glow colours (red/green/neon…), templates and
+  10 animations (pop, bounce, karaoke, shake, typewriter…)
+- **9 colour grades** (Vivid, Cinematic, Neon, HDR…) + **7 effects**
+  (vignette, film grain, dream glow, slow zoom punch…)
+- **Hook overlays** — bold hook text on the first 3 seconds
+- **Copyright guard** — mutes audio segments flagged in the transcript
+  (e.g. music) and blurs logo/watermark corners. *This reduces risk; it
+  cannot guarantee a platform will not flag content. Only post content you
+  have rights to use.*
+- **License key** — buy via the WhatsApp Channel support link, paste the key
+  in Pricing → Activate Pro. Keys are signed and verified **offline**,
+  valid **1 year** from purchase.
+
+Also in-app: Pricing, Reviews, Contact form, FAQs, Privacy Policy and
+Cookie Policy/consent (local storage only, no tracking cookies).
 
 ## ▸ How it works
 
