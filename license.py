@@ -118,3 +118,96 @@ def activate(key):
 def deactivate():
     data = settings_mod.load(); data.pop('pro_license', None); settings_mod.save(data)
     return status()
+
+# --- Creem license keys (auto payment, $29/year) ---
+# Creem keys (XXXX-XXXX-XXXX-XXXX) are validated through our own proxy at
+# sigmacut.gbadventure.vip/api/license, which holds the Creem API key
+# server-side. The secret API key must NEVER ship inside the desktop app.
+import platform, urllib.request, urllib.error
+from datetime import datetime, timezone
+
+CREEM_PROXY = os.environ.get('SIGMACUT_LICENSE_PROXY',
+                             'https://sigmacut.gbadventure.vip/api/license')
+
+def _creem_call(action, **fields):
+    body = json.dumps({'action': action, **fields}).encode()
+    req = urllib.request.Request(CREEM_PROXY, data=body,
+                                 headers={'Content-Type': 'application/json'})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return json.loads(r.read().decode())
+
+def _parse_expires(v):
+    if not v:
+        return int(time.time()) + 365 * 86400
+    try:
+        return int(datetime.fromisoformat(v.replace('Z', '+00:00')).timestamp())
+    except Exception:
+        return int(time.time()) + 365 * 86400
+
+def _creem_status(data):
+    rec = data.get('pro_license_creem') or {}
+    if not rec.get('key'):
+        return None
+    exp = rec.get('expires', 0)
+    if exp and exp < time.time():
+        return {'pro': False, 'plan': 'free', 'error': 'License expired. Renew Pro ($29/year).',
+                'price_usd_year': PRICE_USD_YEAR}
+    # Revalidate at most weekly; network failure keeps Pro until expiry.
+    if time.time() - rec.get('last_validated', 0) > 7 * 86400:
+        try:
+            out = _creem_call('validate', key=rec['key'], instance_id=rec.get('instance_id', ''))
+            if out.get('status') != 'active':
+                return {'pro': False, 'plan': 'free', 'error': 'License is no longer active.',
+                        'price_usd_year': PRICE_USD_YEAR}
+            rec['last_validated'] = int(time.time())
+            rec['expires'] = _parse_expires(out.get('expires_at'))
+            data['pro_license_creem'] = rec; settings_mod.save(data)
+            exp = rec['expires']
+        except Exception:
+            pass
+    return {'pro': True, 'plan': 'pro', 'expires': exp,
+            'days_left': max(0, int((exp - time.time()) // 86400)),
+            'price_usd_year': PRICE_USD_YEAR}
+
+_orig_status, _orig_activate, _orig_deactivate = status, activate, deactivate
+
+def status():
+    data = settings_mod.load() or {}
+    cs = _creem_status(data)
+    return cs if cs is not None else _orig_status()
+
+def activate(key):
+    key = (key or '').strip()
+    if key.upper().startswith('SIGMA-'):
+        return _orig_activate(key)
+    try:
+        out = _creem_call('activate', key=key,
+                          instance_name=platform.node() or 'Sigma Cut PC')
+    except urllib.error.HTTPError as e:
+        try:
+            msg = json.loads(e.read().decode()).get('error') or 'Invalid license key.'
+        except Exception:
+            msg = 'Invalid license key.'
+        return None, msg
+    except Exception:
+        return None, 'Could not reach the license server. Check your internet and try again.'
+    if out.get('status') != 'active':
+        return None, 'This license key is not active.'
+    data = settings_mod.load()
+    data['pro_license_creem'] = {
+        'key': key, 'instance_id': (out.get('instance') or {}).get('id', ''),
+        'expires': _parse_expires(out.get('expires_at')),
+        'last_validated': int(time.time())}
+    settings_mod.save(data)
+    return status(), None
+
+def deactivate():
+    data = settings_mod.load()
+    rec = data.pop('pro_license_creem', None)
+    settings_mod.save(data)
+    if rec and rec.get('key'):
+        try:
+            _creem_call('deactivate', key=rec['key'], instance_id=rec.get('instance_id', ''))
+        except Exception:
+            pass
+    return _orig_deactivate()
