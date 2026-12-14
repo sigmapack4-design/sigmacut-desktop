@@ -25,6 +25,8 @@ Runs 100% on your own PC, powered by **your own free Groq API key**.
 
 <br>
 
+**🌐 Official website: [sigmacut.gbadventure.vip](https://sigmacut.gbadventure.vip)** — downloads, Free vs Pro, guides and updates.
+
 ## [ ⬇ DOWNLOAD SIGMA CUT FOR WINDOWS ⬇ ](https://github.com/sigmapack4-design/sigmacut-desktop/releases/latest/download/SigmaCut.exe)
 
 <sub>That link always serves the **newest** version — bookmark it, share it, it never goes stale.</sub>
@@ -203,3 +205,7 @@ but does not publish a Release or trigger user updates.
 <div align="center">
 <sub>SIGMA CUT — Free AI Clipping Tool • by SIGMA (LWS)</sub>
 </div>
+
+## ▸ Official website
+
+**[https://sigmacut.gbadventure.vip](https://sigmacut.gbadventure.vip)** — the official SIGMA CUT website: free download for Windows, macOS and Linux, Free vs Pro ($29/year) comparison, feature guides, FAQs and release updates. If you downloaded SIGMA CUT, bookmark the website to always get the newest version.
