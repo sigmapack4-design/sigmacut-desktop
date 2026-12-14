@@ -189,6 +189,17 @@ but does not publish a Release or trigger user updates.
 
 </details>
 
+
+## FAQ - Free AI Clipping Tool
+
+**Is SIGMA CUT a free Opus Clip alternative?** Yes - long video to viral 9:16 clips with auto captions, free and unlimited, on your own PC instead of a paid cloud subscription.
+
+**Podcast clips, TikTok clips and YouTube Shorts?** Yes - paste any long video or podcast link, it finds the strongest moments, adds animated captions (Urdu + English) and exports 9:16, 1:1 or 16:9 clips for TikTok, Instagram Reels and YouTube Shorts.
+
+**CapCut alternative for captions?** 122+ caption styles, hook templates, effects and thumbnail maker in Pro ($29/year); free stays unlimited, no watermark.
+
+**Platforms?** Windows, macOS (Apple Silicon) and Linux, auto-update, no sign-up, no server.
+
 <div align="center">
 <sub>SIGMA CUT — Free AI Clipping Tool • by SIGMA (LWS)</sub>
 </div>
